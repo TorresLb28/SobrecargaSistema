@@ -3,63 +3,90 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// M·quina de Estados Finitos (MEF) que coordina los comportamientos del enemigo.
-/// Administra los estados de Patrullaje, PersecuciÛn y Huida, integrando la visiÛn cilÌndrica (DetecciÛn),
-/// la evasiÛn por Raycast (Rayos) y la conducta colectiva (Personaje / Flocking).
-/// Autor: Edgar Torres NuÒez
-/// Fecha: 02-11-26
-/// VersiÛn: 1.0.0.5
-/// ModificaciÛn: 02-11-26
+/// M√°quina de Estados Finitos (MEF) que coordina los comportamientos del enemigo.
+/// Administra los estados de Patrullaje, Persecuci√≥n y Huida, integrando la visi√≥n cil√≠ndrica (Detecci√≥n),
+/// la evasi√≥n por Raycast (Rayos) y la conducta colectiva (Personaje / Flocking).
+/// Autor: Edgar Torres Nu√±ez
+/// Fecha: 30-11-26
+/// Versi√≥n: 1.0.0.1
+/// Modificaci√≥n: 30-11-26
 /// </summary>
 public enum EstadosMEF { Patrullar, Perseguir, Huir }
+
+/// <summary>
+/// Coordina navegaci√≥n A*, percepci√≥n, evasi√≥n y conducta colectiva del Antivirus.
+/// Autor: Edgar Torres Nu√±ez
+/// Fecha: 30-11-26
+/// Versi√≥n: 1.0.0.1
+/// Modificaci√≥n: 30-11-26
+/// </summary>
 public class MEF : MonoBehaviour
 {
     public Transform objetivo; //!< Referencia al Transform del jugador objetivo
     public Transform[] waypoints; //!< Arreglo de puntos de control que conforman la ruta de patrullaje
 
-    public float velocidad = 5f; //!< Velocidad base de desplazamiento cinem·tico
+    public float velocidad = 5f; //!< Velocidad base de desplazamiento cinem√°tico
     public float factorPatrulla = 0.6f; //!< Multiplicador de velocidad aplicable durante el estado Patrullar
-    public float distanciaLlegada = 1.5f; //!< Tolerancia o distancia mÌnima para considerar alcanzado un waypoint
-    public float velocidadEscaneo = 40f; //!< Velocidad angular de rotaciÛn en ausencia de waypoints asignados
-    public float tiempoOlvido = 2.5f; //!< Temporizador de tolerancia sin lÌnea de vista antes de retornar a patrullar
-    public float distanciaSeguro = 12f; //!< Distancia mÌnima con respecto al jugador para dar por terminada la huida
-    public float limiteMapa = 14f; //!< LÌmite fÌsico en XZ para evitar la salida del escenario
+    public float distanciaLlegada = 1.5f; //!< Tolerancia o distancia m√≠nima para considerar alcanzado un waypoint
+    public float velocidadEscaneo = 40f; //!< Velocidad angular de rotaci√≥n en ausencia de waypoints asignados
+    public float tiempoOlvido = 2.5f; //!< Temporizador de tolerancia sin l√≠nea de vista antes de retornar a patrullar
+    public float distanciaSeguro = 12f; //!< Distancia m√≠nima con respecto al jugador para dar por terminada la huida
+    public float limiteMapa = 14f; //!< L√≠mite f√≠sico en XZ para evitar la salida del escenario
 
     public Color colorAlerta = Color.red; //!< Color aplicado a los materiales al entrar en estado Perseguir
     public Color colorHuida = Color.cyan; //!< Color aplicado a los materiales al entrar en estado Huir
 
-    private EstadosMEF estado; //!< Estado actual en ejecuciÛn dentro de la m·quina finita
-    private Deteccion vision; //!< Componente del sensor de visiÛn por proyecciÛn cilÌndrica
-    private Rayos sensorRayos; //!< Componente del sensor de evasiÛn de muros por Raycast
+    private Mapa mapa; //!< Cuadr√≠cula global de navegaci√≥n.
+    private List<Vector3> rutaAStar = new List<Vector3>(); //!< Ruta activa en orden de avance.
+    private int indiceRuta; //!< √çndice del siguiente nodo de ruta.
+    private float temporizadorRuta; //!< Tiempo restante antes de recalcular.
+    private const float IntervaloRuta = 0.35f; //!< Intervalo entre b√∫squedas.
+    private const float UmbralNodo = 0.8f; //!< Distancia para avanzar de nodo.
+    private const float MargenColision = 0.03f; //!< Separaci√≥n m√≠nima respecto a s√≥lidos.
+    private Rigidbody cuerpo; //!< Cuerpo cinem√°tico del enemigo.
+    private BoxCollider volumen; //!< Volumen del Antivirus, aunque sea trigger.
+    private Vector3 semiextensiones; //!< Volumen conservador del agente girado.
+    private EstadosMEF estado; //!< Estado actual en ejecuci√≥n dentro de la m√°quina finita
+    private Deteccion vision; //!< Componente del sensor de visi√≥n por proyecci√≥n cil√≠ndrica
+    private Rayos sensorRayos; //!< Componente del sensor de evasi√≥n de muros por Raycast
     private Personaje flock; //!< Componente calculador de fuerzas colectivas de Flocking
 
-    private int indice = 0; //!< Õndice del waypoint actual seleccionado como destino
-    private float tiempoSinVer = 0f; //!< Acumulador de tiempo transcurrido desde la ˙ltima pÈrdida de vista del jugador
-    private Renderer[] visuales; //!< Renderizadores detectados en el modelo 3D para la gestiÛn de color
+    private int indice = 0; //!< √çndice del waypoint actual seleccionado como destino
+    private float tiempoSinVer = 0f; //!< Acumulador de tiempo transcurrido desde la √∫ltima p√©rdida de vista del jugador
+    private Renderer[] visuales; //!< Renderizadores detectados en el modelo 3D para la gesti√≥n de color
     private Color[] coloresNormales; //!< Colores originales capturados de los materiales base
 
     /// <summary>
-    /// Propiedad p˙blica de solo lectura para consultar el estado activo de la MEF.
+    /// Propiedad p√∫blica de solo lectura para consultar el estado activo de la MEF.
     /// </summary>
+    /// <returns>Valor resultante de la operaci√≥n documentada.</returns>
     public EstadosMEF Estado { get { return estado; } }
 
     /// <summary>
-    /// InicializaciÛn de componentes, captura de colores originales y arranque en estado Patrullar.
+    /// Inicializaci√≥n de componentes, captura de colores originales y arranque en estado Patrullar.
     /// </summary>
+    /// <returns>No devuelve valor.</returns>
     void Start()
     {
+        mapa = FindFirstObjectByType<Mapa>();
+        cuerpo = GetComponent<Rigidbody>();
+        volumen = GetComponent<BoxCollider>();
+        Vector3 mitad = volumen != null ? Vector3.Scale(volumen.size, transform.lossyScale) * 0.5f : Vector3.one * 0.5f;
+        float radio = new Vector2(mitad.x, mitad.z).magnitude;
+        semiextensiones = new Vector3(radio, mitad.y * 0.95f, radio);
+        if (mapa == null) Debug.LogWarning("MEF: falta GestorMapa con Mapa; navegaci√≥n limitada a segmentos libres.", this);
         vision = GetComponent<Deteccion>();
         sensorRayos = GetComponent<Rayos>();
         flock = GetComponent<Personaje>();
 
-        // AsignaciÛn de la referencia del jugador a los componentes sensores
+        // Asignaci√≥n de la referencia del jugador a los componentes sensores
         if (objetivo != null)
         {
-            vision.jugador = objetivo;
-            sensorRayos.jugador = objetivo;
+            if (vision != null) vision.jugador = objetivo;
+            if (sensorRayos != null) sensorRayos.jugador = objetivo;
         }
 
-        // Resguardo de los colores base de cada Renderer en la jerarquÌa del modelo
+        // Resguardo de los colores base de cada Renderer en la jerarqu√≠a del modelo
         visuales = GetComponentsInChildren<Renderer>();
         coloresNormales = new Color[visuales.Length];
         for (int i = 0; i < visuales.Length; i++)
@@ -71,13 +98,15 @@ public class MEF : MonoBehaviour
     }
 
     /// <summary>
-    /// EvaluaciÛn continua frame a frame de transiciones globales y comportamientos seg˙n el estado activo.
+    /// Evaluaci√≥n continua frame a frame de transiciones globales y comportamientos seg√∫n el estado activo.
     /// </summary>
-    void Update()
+    /// <returns>No devuelve valor.</returns>
+    void FixedUpdate()
     {
-        if (objetivo == null) return;
+        if (objetivo == null || EstadoJuego.juegoTerminado) return;
+        temporizadorRuta -= Time.fixedDeltaTime;
 
-        // TransiciÛn global: Si el jugador activa el PowerUp (Glitch), se fuerza el estado Huir
+        // Transici√≥n global: Si el jugador activa el PowerUp (Glitch), se fuerza el estado Huir
         if (EstadoJuego.jugadorPoderoso && estado != EstadosMEF.Huir)
         {
             CambiarEstado(EstadosMEF.Huir);
@@ -88,8 +117,8 @@ public class MEF : MonoBehaviour
         {
             case EstadosMEF.Patrullar:
                 Patrullar();
-                // TransiciÛn a Perseguir al detectar al jugador mediante visiÛn cilÌndrica
-                if (vision != null && vision.detectado)
+                // Transici√≥n a Perseguir al detectar al jugador mediante visi√≥n cil√≠ndrica
+                if (JugadorVisible())
                 {
                     CambiarEstado(EstadosMEF.Perseguir);
                 }
@@ -100,8 +129,8 @@ public class MEF : MonoBehaviour
 
                 float distJugador = Vector3.Distance(transform.position, objetivo.position);
 
-                // Mantiene el objetivo si la visiÛn cilÌndrica lo confirma o si permanece dentro de la distancia de detecciÛn
-                if ((vision != null && vision.detectado) || distJugador <= (vision != null ? vision.distDeteccion : 10f))
+                // Mantiene el objetivo si la visi√≥n cil√≠ndrica lo confirma o si permanece dentro de la distancia de detecci√≥n
+                if (JugadorVisible())
                 {
                     tiempoSinVer = 0f;
                 }
@@ -110,7 +139,7 @@ public class MEF : MonoBehaviour
                     tiempoSinVer += Time.deltaTime;
                 }
 
-                // Abandona la persecuciÛn y retorna a Patrullar si se sobrepasa el tiempo lÌmite de tolerancia
+                // Abandona la persecuci√≥n y retorna a Patrullar si se sobrepasa el tiempo l√≠mite de tolerancia
                 if (tiempoSinVer >= tiempoOlvido)
                 {
                     CambiarEstado(EstadosMEF.Patrullar);
@@ -118,7 +147,7 @@ public class MEF : MonoBehaviour
                 break;
 
             case EstadosMEF.Huir:
-                // DirecciÛn opuesta al jugador para el c·lculo de huida
+                // Direcci√≥n opuesta al jugador para el c√°lculo de huida
                 Vector3 dirHuida = transform.position + (transform.position - objetivo.position);
                 MoverHacia(dirHuida, velocidad);
 
@@ -135,18 +164,22 @@ public class MEF : MonoBehaviour
     /// Cambia el estado actual, reinicia temporizadores, reasigna waypoints y actualiza la apariencia visual.
     /// </summary>
     /// <param name="nuevo">Nuevo estado a aplicar</param>
+    /// <returns>No devuelve valor.</returns>
     void CambiarEstado(EstadosMEF nuevo)
     {
         estado = nuevo;
         tiempoSinVer = 0f;
+        rutaAStar.Clear();
+        indiceRuta = 0;
+        temporizadorRuta = 0f;
 
-        // Reasigna el punto de ruta m·s cercano al retornar a patrullaje
+        // Reasigna el punto de ruta m√°s cercano al retornar a patrullaje
         if (nuevo == EstadosMEF.Patrullar)
         {
             indice = WaypointMasCercano();
         }
 
-        // ActualizaciÛn crom·tica de los materiales seg˙n el nuevo estado
+        // Actualizaci√≥n crom√°tica de los materiales seg√∫n el nuevo estado
         for (int i = 0; i < visuales.Length; i++)
         {
             if (!visuales[i].enabled) continue;
@@ -161,8 +194,9 @@ public class MEF : MonoBehaviour
     }
 
     /// <summary>
-    /// Orquesta el avance entre waypoints o ejecuta un giro de exploraciÛn si no existen puntos asignados.
+    /// Orquesta el avance entre waypoints o ejecuta un giro de exploraci√≥n si no existen puntos asignados.
     /// </summary>
+    /// <returns>No devuelve valor.</returns>
     void Patrullar()
     {
         if (waypoints == null || waypoints.Length == 0)
@@ -171,13 +205,15 @@ public class MEF : MonoBehaviour
             return;
         }
 
+        if (waypoints[indice] == null) { indice = WaypointMasCercano(); if (waypoints[indice] == null) return; }
         Vector3 destino = waypoints[indice].position;
         destino.y = transform.position.y;
 
-        // EvaluaciÛn de distancia de llegada al waypoint actual
-        if ((destino - transform.position).sqrMagnitude <= distanciaLlegada * distanciaLlegada)
+        // Evaluaci√≥n de distancia de llegada al waypoint actual
+        if ((destino - transform.position).sqrMagnitude <= distanciaLlegada * distanciaLlegada && SegmentoLibre(destino))
         {
             indice = (indice + 1) % waypoints.Length;
+            rutaAStar.Clear(); indiceRuta = 0; temporizadorRuta = 0f;
             return;
         }
 
@@ -186,53 +222,84 @@ public class MEF : MonoBehaviour
     }
 
     /// <summary>
-    /// Integra la direcciÛn deseada, el Flocking (con cancelaciÛn a corta distancia) y la evasiÛn por Raycast.
+    /// Integra la direcci√≥n deseada, el Flocking (con cancelaci√≥n a corta distancia) y la evasi√≥n por Raycast.
     /// </summary>
     /// <param name="meta">Punto tridimensional de destino deseado</param>
     /// <param name="vel">Velocidad de avance a aplicar</param>
+    /// <returns>No devuelve valor.</returns>
     void MoverHacia(Vector3 meta, float vel)
     {
-        // 1. Vector de direcciÛn hacia la meta proyectado sobre el plano horizontal
+        if (estado != EstadosMEF.Huir && mapa != null)
+        {
+            if (temporizadorRuta <= 0f)
+            {
+                rutaAStar = mapa.CalcularRutaAStar(transform.position, meta);
+                indiceRuta = 0;
+                temporizadorRuta = IntervaloRuta;
+            }
+            while (indiceRuta < rutaAStar.Count)
+            {
+                Vector3 nodo = rutaAStar[indiceRuta]; nodo.y = transform.position.y;
+                Vector3 siguiente = indiceRuta + 1 < rutaAStar.Count ? rutaAStar[indiceRuta + 1] : meta;
+                siguiente.y = transform.position.y;
+                if (Vector3.Distance(transform.position, nodo) >= UmbralNodo || !SegmentoLibre(siguiente)) break;
+                indiceRuta++;
+            }
+            if (indiceRuta < rutaAStar.Count) meta = rutaAStar[indiceRuta];
+            else
+            {
+                Nodo actual = mapa.MundoANodo(transform.position);
+                Nodo destino = mapa.MundoANodo(meta);
+                bool mismaCelda = actual.X == destino.X && actual.Y == destino.Y;
+                if ((rutaAStar.Count == 0 && !mismaCelda) || !SegmentoLibre(meta)) return;
+            }
+        }
+        // 1. Vector de direcci√≥n hacia la meta proyectado sobre el plano horizontal
         Vector3 dirMeta = (meta - transform.position);
         dirMeta.y = 0;
         float distMeta = dirMeta.magnitude;
 
         if (distMeta > 0.1f) dirMeta.Normalize();
 
-        // 2. Fuerza de Flocking: Se desactiva si est· persiguiendo a menos de 3m para evitar giros en 8
+        // 2. Fuerza de Flocking: Se desactiva si est√° persiguiendo a menos de 3m para evitar giros en 8
         Vector3 fuerzaFlock = Vector3.zero;
-        if (flock != null && (estado != EstadosMEF.Perseguir || distMeta > 3.0f))
+        if (flock != null && (estado != EstadosMEF.Perseguir || Vector3.Distance(transform.position, objetivo.position) > 3.0f))
         {
             fuerzaFlock = flock.ObtenerFuerzaFlock();
         }
 
-        // 3. DirecciÛn intencional uniendo la Meta y el Flocking
-        Vector3 direccionDeseada = (dirMeta + fuerzaFlock).normalized;
-        Vector3 puntoIntencional = transform.position + (direccionDeseada * 2.5f);
+        // 3. Direcci√≥n intencional uniendo la Meta y el Flocking
+        Vector3 direccionDeseada = (dirMeta + fuerzaFlock * 0.2f).normalized;
+        Vector3 puntoIntencional = transform.position + (direccionDeseada * Mathf.Min(distMeta, 2.5f));
 
-        // 4. EvasiÛn de muros por Raycast aplicada al final sobre la trayectoria deseada
+        // 4. Evasi√≥n de muros por Raycast aplicada al final sobre la trayectoria deseada
         Vector3 destinoEvitado = sensorRayos != null ? sensorRayos.ObtenerPuntoEvitado(puntoIntencional) : puntoIntencional;
-        Vector3 direccionFinal = (destinoEvitado - transform.position).normalized;
+        Vector3 direccionFinal = ((SegmentoLibre(puntoIntencional) ? puntoIntencional : destinoEvitado) - transform.position).normalized;
         direccionFinal.y = 0;
 
-        // 5. AplicaciÛn del giro cinem·tico y desplazamiento frontal
+        // 5. Aplicaci√≥n del giro cinem√°tico y desplazamiento frontal
         if (direccionFinal != Vector3.zero)
         {
-            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direccionFinal), Time.deltaTime * 8f);
-            transform.Translate(Vector3.forward * vel * Time.deltaTime);
+            float paso = Mathf.Min(vel * Time.fixedDeltaTime, distMeta);
+            float libre = DistanciaLibre(direccionFinal, paso);
+            if (libre + MargenColision < paso && SegmentoLibre(transform.position + dirMeta * paso))
+            {
+                direccionFinal = dirMeta;
+                libre = DistanciaLibre(direccionFinal, paso);
+            }
+            Vector3 siguiente = transform.position + direccionFinal * Mathf.Min(paso, libre);
+            siguiente.x = Mathf.Clamp(siguiente.x, -limiteMapa, limiteMapa);
+            siguiente.z = Mathf.Clamp(siguiente.z, -limiteMapa, limiteMapa);
+            Quaternion giro = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direccionFinal), Time.fixedDeltaTime * 8f);
+            if (cuerpo != null) { cuerpo.MoveRotation(giro); cuerpo.MovePosition(siguiente); }
+            else { transform.rotation = giro; transform.position = siguiente; }
         }
-
-        // 6. RestricciÛn de seguridad dentro de los lÌmites del mapa
-        Vector3 posClampeada = transform.position;
-        posClampeada.x = Mathf.Clamp(posClampeada.x, -limiteMapa, limiteMapa);
-        posClampeada.z = Mathf.Clamp(posClampeada.z, -limiteMapa, limiteMapa);
-        transform.position = posClampeada;
     }
 
     /// <summary>
-    /// Busca y calcula el Ìndice del waypoint m·s prÛximo a la posiciÛn actual del agente.
+    /// Busca y calcula el √≠ndice del waypoint m√°s pr√≥ximo a la posici√≥n actual del agente.
     /// </summary>
-    /// <returns>Õndice entero dentro del arreglo de waypoints</returns>
+    /// <returns>√çndice entero dentro del arreglo de waypoints</returns>
     int WaypointMasCercano()
     {
         int mejor = 0;
@@ -241,6 +308,7 @@ public class MEF : MonoBehaviour
 
         for (int i = 0; i < waypoints.Length; i++)
         {
+            if (waypoints[i] == null) continue;
             float d = (waypoints[i].position - transform.position).sqrMagnitude;
             if (d < menor)
             {
@@ -249,5 +317,78 @@ public class MEF : MonoBehaviour
             }
         }
         return mejor;
+    }
+
+    /// <summary>
+    /// Dibuja los segmentos restantes sin recalcular la b√∫squeda.
+    /// </summary>
+    /// <returns>No devuelve valor.</returns>
+    void Update()
+    {
+        Vector3 anterior = transform.position;
+        for (int i = indiceRuta; i < rutaAStar.Count; i++)
+        {
+            Vector3 punto = rutaAStar[i]; punto.y = transform.position.y;
+            Debug.DrawLine(anterior, punto, Color.magenta);
+            anterior = punto;
+        }
+    }
+
+    /// <summary>
+    /// Comprueba el volumen cil√≠ndrico y la oclusi√≥n f√≠sica por paredes.
+    /// </summary>
+    /// <returns>Verdadero si el jugador es visible.</returns>
+    bool JugadorVisible()
+    {
+        if (vision == null || !vision.detectado || objetivo == null) return false;
+        Vector3 desplazamiento = objetivo.position - transform.position;
+        foreach (RaycastHit impacto in Physics.RaycastAll(transform.position, desplazamiento.normalized, desplazamiento.magnitude, ~0, QueryTriggerInteraction.Ignore))
+        {
+            Collider c = impacto.collider;
+            if (c.transform.IsChildOf(transform) || c.CompareTag("Player") || c.CompareTag("Enemy") || c.name == "Piso") continue;
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Eval√∫a si el volumen del agente puede recorrer un segmento recto.
+    /// </summary>
+    /// <param name="destino">Extremo en el plano XZ.</param>
+    /// <returns>Verdadero si no hay muros en el trayecto.</returns>
+    bool SegmentoLibre(Vector3 destino)
+    {
+        destino.y = transform.position.y;
+        Vector3 delta = destino - transform.position;
+        return delta.sqrMagnitude < 0.0001f || DistanciaLibre(delta.normalized, delta.magnitude) >= delta.magnitude;
+    }
+
+    /// <summary>
+    /// Barre el volumen conservador y obtiene el avance sin penetraci√≥n.
+    /// </summary>
+    /// <param name="direccion">Direcci√≥n horizontal normalizada.</param>
+    /// <param name="distancia">Longitud m√°xima del paso.</param>
+    /// <returns>Distancia libre antes de un s√≥lido.</returns>
+    float DistanciaLibre(Vector3 direccion, float distancia)
+    {
+        Vector3 centro = volumen != null ? transform.TransformPoint(volumen.center) : transform.position;
+        float libre = distancia;
+        foreach (RaycastHit impacto in Physics.BoxCastAll(centro, semiextensiones, direccion, Quaternion.identity, distancia + MargenColision, ~0, QueryTriggerInteraction.Ignore))
+        {
+            Collider c = impacto.collider;
+            if (c.transform.IsChildOf(transform) || c.CompareTag("Player") || c.CompareTag("Enemy") || c.name == "Piso") continue;
+            libre = Mathf.Min(libre, Mathf.Max(0f, impacto.distance - MargenColision));
+        }
+        return libre;
+    }
+
+    /// <summary>
+    /// Invalida la ruta anterior despu√©s de un teletransporte de reaparici√≥n.
+    /// </summary>
+    /// <returns>No devuelve valor.</returns>
+    public void ReiniciarNavegacion()
+    {
+        if (visuales != null) CambiarEstado(EstadosMEF.Patrullar);
+        else { rutaAStar.Clear(); indiceRuta = 0; temporizadorRuta = 0f; }
     }
 }

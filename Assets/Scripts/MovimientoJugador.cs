@@ -1,55 +1,158 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
+
 /// <summary>
-/// Esta clase controla el movimiento y la rotaci髇 del jugador mediante las teclas WASD
-/// Permite al personaje desplazarse hacia adelante, hacia atr醩 y girar sobre su propio eje Y
-/// Autor: Edgar Torres Nu馿z
-/// Fecha: 05-09-26
-/// Versi髇: 1.0.0.4
-/// Modificaci髇: 08-09-26
+/// Esta clase controla el movimiento y la rotaci贸n del jugador mediante las teclas WASD
+/// Permite al personaje desplazarse hacia adelante, hacia atr谩s y girar sobre su propio eje Y
+/// Autor: Edgar Torres Nu帽ez
+/// Fecha: 30-11-26
+/// Versi贸n: 1.0.0.1
+/// Modificaci贸n: 30-11-26
 /// </summary>
 public class MovimientoJugador : MonoBehaviour
 {
     public float velocidad = 15;   //!< Define la velocidad de desplazamiento lineal del jugador
-    public float velAngular = 60;  //!< Define la velocidad de rotaci髇 (giro) del jugador
-    public float limiteMapa = 14;  //!< Distancia m醲ima desde el origen, mantiene al jugador dentro de los muros
-    private Vector3 posicion;      //!< Posici髇 temporal usada para aplicar los l韒ites del escenario
+    public float velAngular = 60;  //!< Define la velocidad de rotaci贸n (giro) del jugador
+    public float limiteMapa = 14;  //!< Distancia m谩xima desde el origen, mantiene al jugador dentro de los muros
+    [SerializeField] private float duracionDash = 0.25f; //!< Duraci贸n del turbo.
+    [SerializeField] private float cooldownDash = 2.5f; //!< Tiempo entre activaciones.
+    [SerializeField] private float multiplicadorDash = 2f; //!< Multiplicador temporal de velocidad.
+    [SerializeField] private float margenColision = 0.03f; //!< Separaci贸n respecto al muro.
+    private float finDash; //!< Instante de finalizaci贸n del turbo.
+    private float siguienteDash; //!< Pr贸xima activaci贸n permitida.
+    private float entradaMovimiento; //!< Eje W/S recibido por evento.
+    private float entradaGiro; //!< Eje A/D recibido por evento.
+    private Rigidbody cuerpo; //!< Cuerpo din谩mico existente del jugador.
+    private SphereCollider esfera; //!< Volumen f铆sico del jugador.
+    private UnityEngine.InputSystem.InputAction mover; //!< Acci贸n de avance y retroceso.
+    private UnityEngine.InputSystem.InputAction girar; //!< Acci贸n de giro.
+    private UnityEngine.InputSystem.InputAction dash; //!< Acci贸n de turbo.
+    private Vector3 posicion;      //!< Posici贸n temporal usada para aplicar los l铆mites del escenario
+
     /// <summary>
-    /// M閠odo de inicializaci髇
-    /// Se ejecuta una vez antes de la primera actualizaci髇 del frame
+    /// Informa si el turbo puede activarse en la partida actual.
     /// </summary>
+    /// <returns>Verdadero cuando no hay recarga ni fin de partida.</returns>
+    public bool DashListo { get { return !EstadoJuego.juegoTerminado && Time.time >= siguienteDash; } }
+
+    /// <summary>
+    /// M茅todo de inicializaci贸n
+    /// Se ejecuta una vez antes de la primera actualizaci贸n del frame
+    /// </summary>
+    /// <returns>No devuelve valor.</returns>
     void Start()
     {
     }
+
     /// <summary>
-    /// M閠odo que se ejecuta en cada frame
-    /// Verifica de manera continua las pulsaciones del teclado para aplicar movimiento y rotaci髇
+    /// M茅todo que se ejecuta en cada frame
+    /// Verifica de manera continua las pulsaciones del teclado para aplicar movimiento y rotaci贸n
     /// </summary>
+    /// <returns>No devuelve valor.</returns>
     void Update()
     {
-        // Control de rotaci髇 sobre el eje Y usando las teclas A y D (izquierda / derecha)
-        if (Input.GetKey(KeyCode.A))
+        // La entrada se recibe por eventos y la f铆sica se aplica en FixedUpdate.
+    }
+
+    /// <summary>
+    /// Crea las acciones y cachea los componentes f铆sicos del jugador.
+    /// </summary>
+    /// <returns>No devuelve valor.</returns>
+    void Awake()
+    {
+        cuerpo = GetComponent<Rigidbody>();
+        esfera = GetComponent<SphereCollider>();
+        mover = new UnityEngine.InputSystem.InputAction("Avanzar", UnityEngine.InputSystem.InputActionType.Value);
+        mover.AddCompositeBinding("1DAxis").With("Negative", "<Keyboard>/s").With("Positive", "<Keyboard>/w");
+        girar = new UnityEngine.InputSystem.InputAction("Girar", UnityEngine.InputSystem.InputActionType.Value);
+        girar.AddCompositeBinding("1DAxis").With("Negative", "<Keyboard>/a").With("Positive", "<Keyboard>/d");
+        dash = new UnityEngine.InputSystem.InputAction("Dash", UnityEngine.InputSystem.InputActionType.Button, "<Keyboard>/leftShift");
+        mover.performed += LeerMovimiento; mover.canceled += LeerMovimiento;
+        girar.performed += LeerGiro; girar.canceled += LeerGiro;
+        dash.performed += ActivarDash;
+    }
+
+    /// <summary>
+    /// Habilita las acciones mientras el componente est谩 activo.
+    /// </summary>
+    /// <returns>No devuelve valor.</returns>
+    void OnEnable() { mover.Enable(); girar.Enable(); dash.Enable(); }
+
+    /// <summary>
+    /// Deshabilita acciones y descarta entradas retenidas.
+    /// </summary>
+    /// <returns>No devuelve valor.</returns>
+    void OnDisable() { mover.Disable(); girar.Disable(); dash.Disable(); entradaMovimiento = 0f; entradaGiro = 0f; }
+
+    /// <summary>
+    /// Libera suscripciones y recursos de las acciones locales.
+    /// </summary>
+    /// <returns>No devuelve valor.</returns>
+    void OnDestroy()
+    {
+        mover.performed -= LeerMovimiento; mover.canceled -= LeerMovimiento;
+        girar.performed -= LeerGiro; girar.canceled -= LeerGiro; dash.performed -= ActivarDash;
+        mover.Dispose(); girar.Dispose(); dash.Dispose();
+    }
+
+    /// <summary>
+    /// Recibe el eje de avance y retroceso.
+    /// </summary>
+    /// <param name="contexto">Evento de la acci贸n de movimiento.</param>
+    /// <returns>No devuelve valor.</returns>
+    void LeerMovimiento(UnityEngine.InputSystem.InputAction.CallbackContext contexto) { entradaMovimiento = contexto.ReadValue<float>(); }
+
+    /// <summary>
+    /// Recibe el eje de giro conservando el control A/D.
+    /// </summary>
+    /// <param name="contexto">Evento de la acci贸n de giro.</param>
+    /// <returns>No devuelve valor.</returns>
+    void LeerGiro(UnityEngine.InputSystem.InputAction.CallbackContext contexto) { entradaGiro = contexto.ReadValue<float>(); }
+
+    /// <summary>
+    /// Activa un turbo temporal si ha finalizado la recarga.
+    /// </summary>
+    /// <param name="contexto">Pulsaci贸n de LeftShift.</param>
+    /// <returns>No devuelve valor.</returns>
+    void ActivarDash(UnityEngine.InputSystem.InputAction.CallbackContext contexto)
+    {
+        if (!DashListo) return;
+        finDash = Time.time + duracionDash;
+        siguienteDash = Time.time + cooldownDash;
+    }
+
+    /// <summary>
+    /// Aplica giro, turbo y avance f铆sico sin atravesar muros.
+    /// </summary>
+    /// <returns>No devuelve valor.</returns>
+    void FixedUpdate()
+    {
+        if (cuerpo == null || esfera == null) return;
+        if (EstadoJuego.juegoTerminado) { cuerpo.linearVelocity = Vector3.zero; return; }
+        Quaternion rotacion = cuerpo.rotation * Quaternion.Euler(0f, entradaGiro * velAngular * Time.fixedDeltaTime, 0f);
+        cuerpo.MoveRotation(rotacion);
+        float velocidadActual = velocidad * (Time.time < finDash ? multiplicadorDash : 1f);
+        Vector3 desplazamiento = rotacion * Vector3.forward * entradaMovimiento * velocidadActual * Time.fixedDeltaTime;
+        float distancia = desplazamiento.magnitude;
+        if (distancia > 0f)
         {
-            transform.Rotate(new Vector3(0, -velAngular * Time.deltaTime, 0));
+            float radio = esfera.radius * Mathf.Max(transform.lossyScale.x, transform.lossyScale.y, transform.lossyScale.z);
+            Vector3 centro = transform.TransformPoint(esfera.center);
+            foreach (RaycastHit impacto in Physics.SphereCastAll(centro, radio, desplazamiento.normalized, distancia + margenColision, ~0, QueryTriggerInteraction.Ignore))
+            {
+                Collider c = impacto.collider;
+                if (c.transform.IsChildOf(transform) || c.CompareTag("Enemy") || c.name == "Piso") continue;
+                distancia = Mathf.Min(distancia, Mathf.Max(0f, impacto.distance - margenColision));
+            }
+            desplazamiento = desplazamiento.normalized * distancia;
         }
-        if (Input.GetKey(KeyCode.D))
-        {
-            transform.Rotate(new Vector3(0, velAngular * Time.deltaTime, 0));
-        }
-        // Control de traslaci髇 sobre el eje Z local usando las teclas W y S (adelante / atr醩)
-        if (Input.GetKey(KeyCode.W))
-        {
-            transform.Translate(new Vector3(0, 0, velocidad * Time.deltaTime));
-        }
-        if (Input.GetKey(KeyCode.S))
-        {
-            transform.Translate(new Vector3(0, 0, -velocidad * Time.deltaTime));
-        }
-        // Confinamos al jugador dentro del 醨ea delimitada por los muros
-        posicion = transform.position;
+        posicion = cuerpo.position + desplazamiento;
         posicion.x = Mathf.Clamp(posicion.x, -limiteMapa, limiteMapa);
         posicion.z = Mathf.Clamp(posicion.z, -limiteMapa, limiteMapa);
-        transform.position = posicion;
+        Vector3 velocidadFisica = (posicion - cuerpo.position) / Time.fixedDeltaTime;
+        velocidadFisica.y = cuerpo.linearVelocity.y;
+        cuerpo.linearVelocity = velocidadFisica;
     }
 }

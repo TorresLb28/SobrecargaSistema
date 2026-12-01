@@ -3,25 +3,28 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Esta clase gestiona la recolecci髇 de power-ups (glitches) por parte del jugador.
-/// Activa un estado de sobrecarga temporal, aumenta progresivamente la dificultad de los enemigos y eval鷄 la condici髇 de victoria.
-/// Autor: Edgar Torres Nu馿z
-/// Fecha: 05-09-26
-/// Versi髇: 1.0.0.9
-/// Modificaci髇: 02-11-26
+/// Esta clase gestiona la recolecci贸n de power-ups (glitches) por parte del jugador.
+/// Activa un estado de sobrecarga temporal, aumenta progresivamente la dificultad de los enemigos y eval煤a la condici贸n de victoria.
+/// Autor: Edgar Torres Nu帽ez
+/// Fecha: 30-11-26
+/// Versi贸n: 1.0.0.1
+/// Modificaci贸n: 30-11-26
 /// </summary>
 public class RecolectarPower : MonoBehaviour
 {
     public float duracionPoder = 5f; //!< Tiempo en segundos que dura el efecto del power-up
     public float incrementoVelocidad = 1f; //!< Velocidad extra para los enemigos al recolectar un glitch
-    public float incrementoVision = 3f; //!< Rango de visi髇 extra para los enemigos por cada glitch recolectado
+    public float incrementoVision = 3f; //!< Rango de visi贸n extra para los enemigos por cada glitch recolectado
     private float tiempoRestantePoder = 0f; //!< Segundos restantes del estado de sobrecarga
 
     /// <summary>
     /// Reinicia los valores globales del estado del juego y asegura la escala de tiempo normal.
     /// </summary>
+    /// <returns>No devuelve valor.</returns>
     void Start()
     {
+        EstadoJuego.puntuacion = 0;
+        EstadoJuego.juegoTerminado = false;
         EstadoJuego.jugadorPoderoso = false;
         EstadoJuego.glitchesRecolectados = 0;
         tiempoRestantePoder = 0f;
@@ -29,13 +32,16 @@ public class RecolectarPower : MonoBehaviour
     }
 
     /// <summary>
-    /// Detecta la recolecci髇 de glitches/PowerUps, actualiza estados y eval鷄 la victoria.
+    /// Detecta la recolecci贸n de glitches/PowerUps, actualiza estados y eval煤a la victoria.
     /// </summary>
     /// <param name="other">El colisionador del objeto interactuable</param>
+    /// <returns>No devuelve valor.</returns>
     void OnTriggerEnter(Collider other)
     {
+        if (EstadoJuego.juegoTerminado || other == null || !other.enabled) return;
         if (other.CompareTag("PowerUp"))
         {
+            other.enabled = false;
             Destroy(other.gameObject);
             EstadoJuego.glitchesRecolectados++;
             UnityEngine.Debug.Log("Glitches: " + EstadoJuego.glitchesRecolectados + "/" + EstadoJuego.glitchesParaGanar);
@@ -47,17 +53,19 @@ public class RecolectarPower : MonoBehaviour
             if (EstadoJuego.glitchesRecolectados >= EstadoJuego.glitchesParaGanar)
             {
                 UnityEngine.Debug.Log("GANASTE! Sobrecarga completa.");
+                EstadoJuego.juegoTerminado = true;
                 Time.timeScale = 0f;
             }
         }
     }
 
     /// <summary>
-    /// Incrementa las estad韘ticas de los enemigos en escena (visi髇 y velocidad).
+    /// Incrementa las estad铆sticas de los enemigos en escena (visi贸n y velocidad).
     /// </summary>
+    /// <returns>No devuelve valor.</returns>
     void SubirDificultad()
     {
-        // Incrementamos el rango de visi髇 en los componentes Deteccion
+        // Incrementamos el rango de visi贸n en los componentes Deteccion
         Deteccion[] visiones = FindObjectsByType<Deteccion>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         foreach (Deteccion v in visiones) v.distDeteccion += incrementoVision;
 
@@ -69,6 +77,7 @@ public class RecolectarPower : MonoBehaviour
     /// <summary>
     /// Maneja el estado temporal de sobrecarga donde los enemigos huyen.
     /// </summary>
+    /// <returns>Iterador de ejecuci贸n de la corrutina.</returns>
     IEnumerator ActivarSobrecarga()
     {
         EstadoJuego.jugadorPoderoso = true;

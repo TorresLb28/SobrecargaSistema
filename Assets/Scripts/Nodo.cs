@@ -4,66 +4,74 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Representa una celda individual dentro de la cuadr韈ula de navegaci髇 para el algoritmo Pathfinding A*.
-/// Implementa la interfaz IComparable para permitir ordenar los nodos seg鷑 su puntaje total (F = G + H).
-/// Autor: Edgar Torres Nu馿z
+/// Representa una celda individual dentro de la cuadr铆cula de navegaci贸n para el algoritmo Pathfinding A*.
+/// Implementa la interfaz IComparable para permitir ordenar los nodos seg煤n su puntaje total (F = G + H).
+/// Autor: Edgar Torres Nu帽ez
 /// Fecha: 30-11-26
-/// Versi髇: 1.0.0.1
-/// Modificaci髇: 30-11-26
+/// Versi贸n: 1.0.0.1
+/// Modificaci贸n: 30-11-26
 /// </summary>
 public class Nodo : IComparable
 {
     private int distancia = 0;      //!< Costo acumulado desde el nodo inicial hasta este nodo (Costo G)
-    private int heuristica = 0;     //!< Estimaci髇 de distancia mediante m閠rica Manhattan hacia el objetivo (Costo H)
-    private int puntaje = 0;        //!< Costo total resultante de sumar distancia y heur韘tica (Puntaje F = G + H)
+    private int heuristica = 0;     //!< Estimaci贸n de distancia mediante m茅trica Manhattan hacia el objetivo (Costo H)
+    private int puntaje = 0;        //!< Costo total resultante de sumar distancia y heur铆stica (Puntaje F = G + H)
     private Nodo anterior = null;   //!< Referencia al nodo padre en la trayectoria para reconstruir la ruta final
-    private int x;                  //!< Coordenada entera de fila o 韓dice horizontal dentro de la matriz del mapa
-    private int y;                  //!< Coordenada entera de columna o 韓dice vertical dentro de la matriz del mapa
-    private int tipo;               //!< Clasificaci髇 de la celda (0: espacio transitable, 1: obst醕ulo/muro, 2: camino trazado)
+    private int x;                  //!< Coordenada entera de fila o 铆ndice horizontal dentro de la matriz del mapa
+    private int y;                  //!< Coordenada entera de columna o 铆ndice vertical dentro de la matriz del mapa
+    private int tipo;               //!< Clasificaci贸n de la celda (0: espacio transitable, 1: obst谩culo/muro, 2: camino trazado)
     public Vector3 posicionMundo;   //!< Coordenada tridimensional equivalente en el espacio mundial de Unity
 
     /// <summary>
     /// Obtiene o establece el costo acumulado de desplazamiento desde el origen (G).
     /// </summary>
+    /// <returns>Valor resultante de la operaci贸n documentada.</returns>
     public int Distancia { get { return distancia; } set { distancia = value; } }
 
     /// <summary>
-    /// Obtiene o establece el valor heur韘tico estimado hasta el nodo objetivo (H).
+    /// Obtiene o establece el valor heur铆stico estimado hasta el nodo objetivo (H).
     /// </summary>
+    /// <returns>Valor resultante de la operaci贸n documentada.</returns>
     public int Heuristica { get { return heuristica; } set { heuristica = value; } }
 
     /// <summary>
-    /// Obtiene o establece el puntaje total de evaluaci髇 del nodo (F).
+    /// Obtiene o establece el puntaje total de evaluaci贸n del nodo (F).
     /// </summary>
+    /// <returns>Valor resultante de la operaci贸n documentada.</returns>
     public int Puntaje { get { return puntaje; } set { puntaje = value; } }
 
     /// <summary>
-    /// Obtiene o establece el 韓dice X dentro de la cuadr韈ula de nodos.
+    /// Obtiene o establece el 铆ndice X dentro de la cuadr铆cula de nodos.
     /// </summary>
+    /// <returns>Valor resultante de la operaci贸n documentada.</returns>
     public int X { get { return x; } set { x = value; } }
 
     /// <summary>
-    /// Obtiene o establece el 韓dice Y dentro de la cuadr韈ula de nodos.
+    /// Obtiene o establece el 铆ndice Y dentro de la cuadr铆cula de nodos.
     /// </summary>
+    /// <returns>Valor resultante de la operaci贸n documentada.</returns>
     public int Y { get { return y; } set { y = value; } }
 
     /// <summary>
     /// Obtiene o establece el nodo predecesor en la ruta calculada.
     /// </summary>
+    /// <returns>Valor resultante de la operaci贸n documentada.</returns>
     public Nodo Anterior { get { return anterior; } set { anterior = value; } }
 
     /// <summary>
     /// Obtiene o establece el estado o tipo de terreno de la celda.
     /// </summary>
+    /// <returns>Valor resultante de la operaci贸n documentada.</returns>
     public int Tipo { get { return tipo; } set { tipo = value; } }
 
     /// <summary>
-    /// Constructor que inicializa una instancia de Nodo con sus coordenadas l骻icas, tipo y posici髇 espacial.
+    /// Constructor que inicializa una instancia de Nodo con sus coordenadas l贸gicas, tipo y posici贸n espacial.
     /// </summary>
-    /// <param name="pX">蚽dice X dentro de la matriz de nodos</param>
-    /// <param name="pY">蚽dice Y dentro de la matriz de nodos</param>
-    /// <param name="pTipo">Tipo inicial de la celda (0 libre, 1 obst醕ulo)</param>
-    /// <param name="pPosMundo">Posici髇 tridimensional correspondiente en la escena</param>
+    /// <param name="pX">脥ndice X dentro de la matriz de nodos</param>
+    /// <param name="pY">脥ndice Y dentro de la matriz de nodos</param>
+    /// <param name="pTipo">Tipo inicial de la celda (0 libre, 1 obst谩culo)</param>
+    /// <param name="pPosMundo">Posici贸n tridimensional correspondiente en la escena</param>
+    /// <returns>Inicializa una instancia de Nodo.</returns>
     public Nodo(int pX, int pY, int pTipo, Vector3 pPosMundo)
     {
         x = pX;
@@ -73,9 +81,10 @@ public class Nodo : IComparable
     }
 
     /// <summary>
-    /// Calcula la heur韘tica hacia el nodo destino utilizando la distancia Manhattan.
+    /// Calcula la heur铆stica hacia el nodo destino utilizando la distancia Manhattan.
     /// </summary>
     /// <param name="pObjetivo">Nodo meta hacia el cual se estima la distancia</param>
+    /// <returns>No devuelve valor.</returns>
     public void CalcularHeuristica(Nodo pObjetivo)
     {
         if (pObjetivo != null)
@@ -85,6 +94,7 @@ public class Nodo : IComparable
     /// <summary>
     /// Calcula el costo acumulado (distancia) y actualiza el puntaje total (F = G + H) del nodo.
     /// </summary>
+    /// <returns>No devuelve valor.</returns>
     public void CalculaCosto()
     {
         if (anterior == null)
@@ -109,9 +119,9 @@ public class Nodo : IComparable
     }
 
     /// <summary>
-    /// Devuelve una representaci髇 en cadena legible con las coordenadas y el tipo del nodo.
+    /// Devuelve una representaci贸n en cadena legible con las coordenadas y el tipo del nodo.
     /// </summary>
-    /// <returns>Cadena formateada con la informaci髇 b醩ica del nodo</returns>
+    /// <returns>Cadena formateada con la informaci贸n b谩sica del nodo</returns>
     public override string ToString()
     {
         return string.Format("({0},{1}), {2}", x, y, tipo);

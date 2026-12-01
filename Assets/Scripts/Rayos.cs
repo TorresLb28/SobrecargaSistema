@@ -3,61 +3,56 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// MÛdulo sensor de evasiÛn de obst·culos din·mico mediante proyecciÛn de Raycast.
-/// Eval˙a la trayectoria intencional enviada por la MEF y calcula un vector de desvÌo 
+/// M√≥dulo sensor de evasi√≥n de obst√°culos din√°mico mediante proyecci√≥n de Raycast.
+/// Eval√∫a la trayectoria intencional enviada por la MEF y calcula un vector de desv√≠o 
 /// basado en la normal de la superficie detectada para evitar colisiones contra muros del laberinto.
-/// Autor: Edgar Torres NuÒez
-/// Fecha: 02-11-26
-/// VersiÛn: 1.0.0.3
-/// ModificaciÛn: 02-11-26
+/// Autor: Edgar Torres Nu√±ez
+/// Fecha: 30-11-26
+/// Versi√≥n: 1.0.0.1
+/// Modificaci√≥n: 30-11-26
 /// </summary>
 public class Rayos : MonoBehaviour
 {
-    #region Variables P˙blicas
-    [Header("ConfiguraciÛn del Sensor")]
-    public float distanciaDeteccion = 6f; //!< Alcance longitudinal m·ximo del rayo para explorar paredes u obst·culos
-    public Transform jugador; //!< Referencia al Transform del jugador objetivo para omitir evasiones contra Èl
-    #endregion
+    [Header("Configuraci√≥n del Sensor")]
+    public float distanciaDeteccion = 6f; //!< Alcance longitudinal m√°ximo del rayo para explorar paredes u obst√°culos
+    public Transform jugador; //!< Referencia al Transform del jugador objetivo para omitir evasiones contra √©l
 
-    #region Variables Privadas
-    private RaycastHit hit; //!< Estructura de datos que almacena la informaciÛn del impacto del Raycast
-    private Vector3 puntoI; //!< Coordenada tridimensional exacta del punto de intersecciÛn con el obst·culo
+    private RaycastHit hit; //!< Estructura de datos que almacena la informaci√≥n del impacto del Raycast
+    private Vector3 puntoI; //!< Coordenada tridimensional exacta del punto de intersecci√≥n con el obst√°culo
     private Vector3 normal; //!< Vector normal perpendicular a la superficie impactada
-    #endregion
 
-    #region MÈtodos de Unity
     /// <summary>
-    /// InicializaciÛn de variables y referencias al cargar el script.
+    /// Inicializaci√≥n de variables y referencias al cargar el script.
     /// </summary>
+    /// <returns>No devuelve valor.</returns>
     void Start()
     {
 
     }
 
     /// <summary>
-    /// ActualizaciÛn ejecutada frame a frame.
-    /// Se mantiene pasivo para delegar la sincronizaciÛn cinem·tica exclusivamente a la MEF.
+    /// Actualizaci√≥n ejecutada frame a frame.
+    /// Se mantiene pasivo para delegar la sincronizaci√≥n cinem√°tica exclusivamente a la MEF.
     /// </summary>
+    /// <returns>No devuelve valor.</returns>
     void Update()
     {
 
     }
-    #endregion
 
-    #region LÛgica de EvasiÛn
     /// <summary>
-    /// Proyecta un rayo en la direcciÛn intencional del movimiento y devuelve una coordenada corregida
-    /// bordeando el obst·culo mediante su vector normal en caso de detectar colisiÛn.
+    /// Proyecta un rayo en la direcci√≥n intencional del movimiento y devuelve una coordenada corregida
+    /// bordeando el obst√°culo mediante su vector normal en caso de detectar colisi√≥n.
     /// </summary>
-    /// <param name="destinoDeseado">PosiciÛn intencional a la que el agente intenta desplazarse</param>
-    /// <returns>Coordenada tridimensional corregida o la meta original si el trayecto est· libre</returns>
+    /// <param name="destinoDeseado">Posici√≥n intencional a la que el agente intenta desplazarse</param>
+    /// <returns>Coordenada tridimensional corregida o la meta original si el trayecto est√° libre</returns>
     public Vector3 ObtenerPuntoEvitado(Vector3 destinoDeseado)
     {
-        // 1. Calculamos el vector de direcciÛn horizontal hacia el objetivo descartando el eje Y
+        // 1. Calculamos el vector de direcci√≥n horizontal hacia el objetivo descartando el eje Y
         Vector3 direccion = destinoDeseado - transform.position;
         direccion.y = 0;
 
-        // Si la magnitud de la direcciÛn es nula o insignificante, retornamos la meta intencional
+        // Si la magnitud de la direcci√≥n es nula o insignificante, retornamos la meta intencional
         if (direccion == Vector3.zero) return destinoDeseado;
 
         // 2. Proyectamos el origen del rayo ligeramente al frente del modelo para evitar colisionar con su propio Collider
@@ -66,36 +61,35 @@ public class Rayos : MonoBehaviour
         // 3. Trazamos el Raycast omitiendo los volumenes de tipo Trigger en la escena
         if (Physics.Raycast(origen, direccion.normalized, out hit, distanciaDeteccion, ~0, QueryTriggerInteraction.Ignore))
         {
-            // Filtro de seguridad: Ignoramos la evasiÛn si el objeto detectado es el Jugador o un agente Enemigo
+            // Filtro de seguridad: Ignoramos la evasi√≥n si el objeto detectado es el Jugador o un agente Enemigo
             if (hit.collider.CompareTag("Player") || hit.collider.CompareTag("Enemy"))
             {
                 return destinoDeseado;
             }
 
-            // 4. Capturamos los datos geomÈtricos del impacto
+            // 4. Capturamos los datos geom√©tricos del impacto
             puntoI = hit.point;
             normal = hit.normal;
-            normal.y = 0; // Bloqueamos la inclinaciÛn vertical en la normal para mantener movimiento sobre el plano horizontal XZ
+            normal.y = 0; // Bloqueamos la inclinaci√≥n vertical en la normal para mantener movimiento sobre el plano horizontal XZ
 
             // 5. Calculamos la distancia escalar hacia el punto de contacto
             float dist = Vector3.Distance(transform.position, puntoI);
 
-            // 6. Escalamos din·micamente la fuerza de desvÌo y la limitamos entre 1.0 y 2.5 para evitar giros bruscos
+            // 6. Escalamos din√°micamente la fuerza de desv√≠o y la limitamos entre 1.0 y 2.5 para evitar giros bruscos
             float escala = Mathf.Clamp(distanciaDeteccion / Mathf.Max(dist, 0.5f), 1f, 2.5f);
 
-            // 7. Proyectamos el objetivo corregido sobre la direcciÛn de la normal de la superficie
+            // 7. Proyectamos el objetivo corregido sobre la direcci√≥n de la normal de la superficie
             Vector3 objetivoCorregido = puntoI + (normal * escala);
-            objetivoCorregido.y = transform.position.y; // Sincronizamos la elevaciÛn con la del agente
+            objetivoCorregido.y = transform.position.y; // Sincronizamos la elevaci√≥n con la del agente
 
-            // 8. Dibujamos los rayos de inspecciÛn en la pestaÒa Scene para depuraciÛn (Rojo: DirecciÛn intencional, Verde: Vector normal desviado)
+            // 8. Dibujamos los rayos de inspecci√≥n en la pesta√±a Scene para depuraci√≥n (Rojo: Direcci√≥n intencional, Verde: Vector normal desviado)
             Debug.DrawRay(origen, direccion.normalized * distanciaDeteccion, Color.red);
             Debug.DrawRay(puntoI, normal * escala, Color.green);
 
             return objetivoCorregido;
         }
 
-        // Si el rayo no impacta ning˙n obst·culo, se mantiene la trayectoria sin desvÌos
+        // Si el rayo no impacta ning√∫n obst√°culo, se mantiene la trayectoria sin desv√≠os
         return destinoDeseado;
     }
-    #endregion
 }

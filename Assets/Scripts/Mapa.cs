@@ -3,34 +3,40 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Clase encargada de discretizar el laberinto f韘ico en una matriz de nodos y ejecutar el algoritmo A* (A-Star).
-/// Escanea las colisiones del escenario para detectar muros y calcula rutas 髉timas sin obst醕ulos.
-/// Autor: Edgar Torres Nu馿z
+/// Clase encargada de discretizar el laberinto f铆sico en una matriz de nodos y ejecutar el algoritmo A* (A-Star).
+/// Escanea las colisiones del escenario para detectar muros y calcula rutas 贸ptimas sin obst谩culos.
+/// Autor: Edgar Torres Nu帽ez
 /// Fecha: 30-11-26
-/// Versi髇: 1.0.0.1
-/// Modificaci髇: 30-11-26
+/// Versi贸n: 1.0.0.1
+/// Modificaci贸n: 30-11-26
 /// </summary>
 public class Mapa : MonoBehaviour
 {
-    public float limiteMapa = 14f;      //!< Distancia m醲ima desde el origen hacia los bordes del laberinto en XZ
-    public float tamanoCelda = 1.0f;    //!< Resoluci髇 espacial en metros de cada celda de la cuadr韈ula de navegaci髇
+    public float limiteMapa = 14f;      //!< Distancia m谩xima desde el origen hacia los bordes del laberinto en XZ
+    public float tamanoCelda = 1.0f;    //!< Resoluci贸n espacial en metros de cada celda de la cuadr铆cula de navegaci贸n
+    [SerializeField] private float margenAgente = 0.75f; //!< Semiancho conservador para el volumen girado del Antivirus.
     private Nodo[,] mapaNodos;          //!< Matriz bidimensional que almacena todos los nodos generados del escenario
     private int ancho;                  //!< Cantidad total de celdas a lo largo del eje X
     private int alto;                   //!< Cantidad total de celdas a lo largo del eje Z
 
     /// <summary>
-    /// M閠odo de inicializaci髇 temprana que construye la cuadr韈ula antes del primer frame.
+    /// M茅todo de inicializaci贸n temprana que construye la cuadr铆cula antes del primer frame.
     /// </summary>
+    /// <returns>No devuelve valor.</returns>
     void Awake()
     {
         ConstruirGrid();
     }
 
     /// <summary>
-    /// Escanea f韘icamente los colisionadores del laberinto para clasificar cada nodo como libre (0) u obst醕ulo (1).
+    /// Escanea f铆sicamente los colisionadores del laberinto para clasificar cada nodo como libre (0) u obst谩culo (1).
     /// </summary>
+    /// <returns>No devuelve valor.</returns>
     public void ConstruirGrid()
     {
+        tamanoCelda = Mathf.Max(0.1f, tamanoCelda);
+        limiteMapa = Mathf.Max(tamanoCelda, limiteMapa);
+        Physics.SyncTransforms();
         ancho = Mathf.RoundToInt((limiteMapa * 2f) / tamanoCelda);
         alto = Mathf.RoundToInt((limiteMapa * 2f) / tamanoCelda);
         mapaNodos = new Nodo[ancho, alto];
@@ -41,10 +47,10 @@ public class Mapa : MonoBehaviour
             {
                 Vector3 posMundo = GridAMundo(x, y);
 
-                // Evaluamos vol鷐enes f韘icos s髄idos en la celda ignorando triggers
+                // Evaluamos vol煤menes f铆sicos s贸lidos en la celda ignorando triggers
                 Collider[] cols = Physics.OverlapBox(
                     posMundo + Vector3.up * 0.5f,
-                    Vector3.one * (tamanoCelda * 0.42f),
+                    new Vector3(margenAgente, 0.42f, margenAgente),
                     Quaternion.identity,
                     ~0,
                     QueryTriggerInteraction.Ignore
@@ -53,7 +59,7 @@ public class Mapa : MonoBehaviour
                 int tipo = 0;
                 foreach (Collider c in cols)
                 {
-                    // Ignoramos al jugador, enemigos y al suelo base para marcar 鷑icamente muros s髄idos
+                    // Ignoramos al jugador, enemigos y al suelo base para marcar 煤nicamente muros s贸lidos
                     if (!c.CompareTag("Player") && !c.CompareTag("Enemy") && c.gameObject.name != "Piso")
                     {
                         tipo = 1;
@@ -67,10 +73,10 @@ public class Mapa : MonoBehaviour
     }
 
     /// <summary>
-    /// Convierte 韓dices enteros de la matriz (X, Y) en coordenadas tridimensionales del mundo en Unity.
+    /// Convierte 铆ndices enteros de la matriz (X, Y) en coordenadas tridimensionales del mundo en Unity.
     /// </summary>
-    /// <param name="x">蚽dice X en la cuadr韈ula</param>
-    /// <param name="y">蚽dice Y en la cuadr韈ula</param>
+    /// <param name="x">脥ndice X en la cuadr铆cula</param>
+    /// <param name="y">脥ndice Y en la cuadr铆cula</param>
     /// <returns>Vector3 centrado en la celda correspondiente sobre el plano XZ</returns>
     public Vector3 GridAMundo(int x, int y)
     {
@@ -80,10 +86,10 @@ public class Mapa : MonoBehaviour
     }
 
     /// <summary>
-    /// Convierte una posici髇 tridimensional del mundo en el nodo m醩 cercano dentro de la cuadr韈ula.
+    /// Convierte una posici贸n tridimensional del mundo en el nodo m谩s cercano dentro de la cuadr铆cula.
     /// </summary>
     /// <param name="posMundo">Coordenada espacial en la escena</param>
-    /// <returns>Referencia al objeto Nodo correspondiente a esa posici髇</returns>
+    /// <returns>Referencia al objeto Nodo correspondiente a esa posici贸n</returns>
     public Nodo MundoANodo(Vector3 posMundo)
     {
         int x = Mathf.Clamp(Mathf.FloorToInt((posMundo.x + limiteMapa) / tamanoCelda), 0, ancho - 1);
@@ -92,7 +98,7 @@ public class Mapa : MonoBehaviour
     }
 
     /// <summary>
-    /// Ejecuta la b鷖queda de caminos A* entre una posici髇 inicial y un destino en el mundo.
+    /// Ejecuta la b煤squeda de caminos A* entre una posici贸n inicial y un destino en el mundo.
     /// </summary>
     /// <param name="inicioMundo">Coordenada inicial del agente que solicita la ruta</param>
     /// <param name="destinoMundo">Coordenada objetivo hacia donde se desea trazar el camino</param>
@@ -102,7 +108,7 @@ public class Mapa : MonoBehaviour
         List<Vector3> rutaFinal = new List<Vector3>();
         if (mapaNodos == null) ConstruirGrid();
 
-        // Limpiamos los costos y referencias previas de todos los nodos antes de iniciar una nueva b鷖queda
+        // Limpiamos los costos y referencias previas de todos los nodos antes de iniciar una nueva b煤squeda
         for (int x = 0; x < ancho; x++)
         {
             for (int y = 0; y < alto; y++)
@@ -119,7 +125,7 @@ public class Mapa : MonoBehaviour
 
         if (nodoInicio == null || objetivo == null) return rutaFinal;
 
-        // Precalculamos la distancia heur韘tica Manhattan de cada nodo hacia el objetivo
+        // Precalculamos la distancia heur铆stica Manhattan de cada nodo hacia el objetivo
         for (int x = 0; x < ancho; x++)
         {
             for (int y = 0; y < alto; y++)
@@ -138,7 +144,7 @@ public class Mapa : MonoBehaviour
         int iteracionesMax = ancho * alto;
         int iter = 0;
 
-        // Ciclo principal de exploraci髇 de nodos con menor puntaje F
+        // Ciclo principal de exploraci贸n de nodos con menor puntaje F
         while (abierta.Count > 0 && iter < iteracionesMax)
         {
             iter++;
@@ -174,11 +180,12 @@ public class Mapa : MonoBehaviour
                 if (nx < 0 || nx >= ancho || ny < 0 || ny >= alto) continue;
 
                 Nodo vecino = mapaNodos[nx, ny];
-                if (!abierta.Contains(vecino) && !cerrada.Contains(vecino) && vecino.Tipo != 1)
+                if (!cerrada.Contains(vecino) && vecino.Tipo != 1 &&
+                    (!abierta.Contains(vecino) || actual.Distancia + 1 < vecino.Distancia))
                 {
                     vecino.Anterior = actual;
                     vecino.CalculaCosto();
-                    abierta.Add(vecino);
+                    if (!abierta.Contains(vecino)) abierta.Add(vecino);
                 }
             }
         }
@@ -187,10 +194,10 @@ public class Mapa : MonoBehaviour
     }
 
     /// <summary>
-    /// Busca el nodo transitable m醩 pr髕imo en caso de que la posici髇 consultada caiga dentro de un margen de pared.
+    /// Busca el nodo transitable m谩s pr贸ximo en caso de que la posici贸n consultada caiga dentro de un margen de pared.
     /// </summary>
     /// <param name="origen">Nodo inicial evaluado</param>
-    /// <returns>El mismo nodo si es libre, o el vecino transitable m醩 cercano</returns>
+    /// <returns>El mismo nodo si es libre, o el vecino transitable m谩s cercano</returns>
     private Nodo ObtenerNodoTransitableCercano(Nodo origen)
     {
         if (origen.Tipo != 1) return origen;
@@ -207,6 +214,6 @@ public class Mapa : MonoBehaviour
                 }
             }
         }
-        return origen;
+        return null;
     }
 }
